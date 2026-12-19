@@ -1,0 +1,260 @@
+package com.melyvn.forexpro
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val AppBg = Color(0xFF090E17)
+private val Panel = Color(0xFF121B29)
+private val Panel2 = Color(0xFF182436)
+private val Gold = Color(0xFFF5BD4F)
+private val Muted = Color(0xFF91A0B5)
+private val Green = Color(0xFF27C58B)
+private val Red = Color(0xFFFF6877)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { ForexApp() }
+    }
+}
+
+data class Market(val symbol: String, val name: String, val note: String)
+
+@Composable
+fun ForexApp() {
+    var selectedTab by remember { mutableStateOf("Markets") }
+    var selectedPair by remember { mutableStateOf("XAUUSD") }
+    val markets = listOf(
+        Market("XAUUSD", "Gold / US Dollar", "Price feed not connected"),
+        Market("EURUSD", "Euro / US Dollar", "Price feed not connected"),
+        Market("GBPUSD", "British Pound / US Dollar", "Price feed not connected"),
+        Market("USDJPY", "US Dollar / Japanese Yen", "Price feed not connected")
+    )
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = AppBg, surface = Panel, primary = Gold,
+        onBackground = Color.White, onSurface = Color.White
+    )) {
+        Scaffold(
+            containerColor = AppBg,
+            bottomBar = {
+                NavigationBar(containerColor = Panel) {
+                    listOf("Markets", "Journal", "ICT Guide").forEach { tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(
+                                    when (tab) {
+                                        "Markets" -> Icons.Default.ShowChart
+                                        "Journal" -> Icons.Default.MenuBook
+                                        else -> Icons.Default.School
+                                    }, contentDescription = tab
+                                )
+                            },
+                            label = { Text(tab) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Gold,
+                                selectedTextColor = Gold,
+                                indicatorColor = Panel2,
+                                unselectedIconColor = Muted,
+                                unselectedTextColor = Muted
+                            )
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            when (selectedTab) {
+                "Markets" -> MarketsScreen(
+                    markets, selectedPair, { selectedPair = it },
+                    Modifier.padding(padding)
+                )
+                "Journal" -> JournalScreen(Modifier.padding(padding))
+                else -> GuideScreen(Modifier.padding(padding))
+            }
+        }
+    }
+}
+
+@Composable
+fun MarketsScreen(
+    markets: List<Market>,
+    selectedPair: String,
+    onPairSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(42.dp).background(Gold, RoundedCornerShape(13.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("M", color = AppBg, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                }
+                Spacer(Modifier.width(11.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("MELYVN", color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp)
+                    Text("FOREX PRO", color = Gold, fontSize = 10.sp, letterSpacing = 2.sp)
+                }
+                Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = Muted)
+            }
+        }
+        item {
+            Column(
+                Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(20.dp)).padding(18.dp)
+            ) {
+                Text("MARKET OVERVIEW", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(selectedPair, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Live price feed not connected", color = Gold, fontSize = 12.sp)
+                Spacer(Modifier.height(15.dp))
+                ChartPlaceholder(Modifier.fillMaxWidth().height(145.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("5M", "15M", "1H", "4H", "1D").forEach { frame ->
+                        Text(
+                            frame,
+                            color = if (frame == "5M") Gold else Muted,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.background(
+                                if (frame == "5M") Panel2 else Color.Transparent,
+                                RoundedCornerShape(8.dp)
+                            ).clickable { }.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        }
+        item {
+            Text("WATCHLIST", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp)
+        }
+        items(markets) { market ->
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (selectedPair == market.symbol) Panel2 else Panel, RoundedCornerShape(15.dp))
+                    .clickable { onPairSelected(market.symbol) }
+                    .padding(15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(38.dp).background(Color(0xFF243248), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.CurrencyExchange, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(market.symbol, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(market.name, color = Muted, fontSize = 11.sp)
+                }
+                Text("—", color = Muted, fontSize = 18.sp)
+            }
+        }
+        item {
+            Text(
+                "Prices are not displayed until a genuine market-data provider is connected.",
+                color = Muted, fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun ChartPlaceholder(modifier: Modifier = Modifier) {
+    Canvas(modifier.background(Panel2, RoundedCornerShape(12.dp))) {
+        val points = listOf(.72f, .62f, .68f, .48f, .55f, .36f, .44f, .28f, .39f, .22f, .31f, .16f)
+        val path = Path()
+        points.forEachIndexed { index, value ->
+            val x = size.width * index / (points.size - 1)
+            val y = size.height * value
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, Gold, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
+        for (i in 0..5) {
+            val y = size.height * i / 5
+            drawLine(Color(0x22384960), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        }
+    }
+}
+
+@Composable
+fun JournalScreen(modifier: Modifier = Modifier) {
+    var pair by remember { mutableStateOf("XAUUSD") }
+    var direction by remember { mutableStateOf("Buy") }
+    var entry by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
+
+    Column(
+        modifier.fillMaxSize().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("TRADING JOURNAL", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Record your setups and review your discipline.", color = Muted, fontSize = 13.sp)
+        OutlinedTextField(pair, { pair = it }, label = { Text("Pair (e.g. XAUUSD)") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Buy", "Sell").forEach {
+                FilterChip(selected = direction == it, onClick = { direction = it }, label = { Text(it) })
+            }
+        }
+        OutlinedTextField(entry, { entry = it }, label = { Text("Entry price") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(result, { result = it }, label = { Text("Trade result (e.g. +2R, -1R)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(notes, { notes = it }, label = { Text("Setup notes: sweep, MSS, FVG...") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+        Button(onClick = { saved = true }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+            Text("Save journal entry", color = AppBg, fontWeight = FontWeight.Bold)
+        }
+        if (saved) Text("Entry noted on this screen. Persistent journal storage is coming next.", color = Green, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun GuideScreen(modifier: Modifier = Modifier) {
+    val topics = listOf(
+        "Liquidity sweep" to "Price takes liquidity above a high or below a low before showing a possible reversal.",
+        "MSS / BOS" to "A market structure shift or break of structure helps confirm a change in short-term direction.",
+        "Fair Value Gap (FVG)" to "An imbalance between candles that price may revisit.",
+        "Your workflow" to "Use the 1H chart for context and key zones. Drop to 5M and wait for a sweep, then confirmation through MSS/BOS and an FVG."
+    )
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("ICT PLAYBOOK", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("A quick reference for your trading process.", color = Muted, fontSize = 13.sp)
+        }
+        items(topics) { (title, description) ->
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).padding(16.dp)) {
+                Text(title, color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(7.dp))
+                Text(description, color = Color(0xFFD4DCE8), fontSize = 13.sp, lineHeight = 19.sp)
+            }
+        }
+        item {
+            Text("Educational reference only. It is not a trade signal or a promise of results.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
