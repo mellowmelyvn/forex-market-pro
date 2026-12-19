@@ -1,6 +1,11 @@
 package com.melyvn.forexpro
 
 import android.os.Bundle
+import android.speech.tts.TextToSpeech
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.compose.ui.platform.LocalContext
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -95,7 +100,7 @@ fun ForexApp() {
             containerColor = AppBg,
             bottomBar = {
                 NavigationBar(containerColor = Panel) {
-                    listOf("Markets", "Journal", "ICT Guide").forEach { tab ->
+                    listOf("Markets", "Alerts", "Journal", "ICT Guide").forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
@@ -103,6 +108,7 @@ fun ForexApp() {
                                 Icon(
                                     when (tab) {
                                         "Markets" -> Icons.Default.ShowChart
+                                        "Alerts" -> Icons.Default.NotificationsActive
                                         "Journal" -> Icons.Default.MenuBook
                                         else -> Icons.Default.School
                                     }, contentDescription = tab
@@ -126,6 +132,7 @@ fun ForexApp() {
                     markets, selectedPair, { selectedPair = it }, quotes, feedMessage, lastUpdated,
                     Modifier.padding(padding)
                 )
+                "Alerts" -> AlertsScreen(selectedPair, quotes[selectedPair], Modifier.padding(padding))
                 "Journal" -> JournalScreen(Modifier.padding(padding))
                 else -> GuideScreen(Modifier.padding(padding))
             }
@@ -286,6 +293,104 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
             }
         }
     )
+}
+
+
+@Composable
+fun AlertsScreen(symbol: String, quote: MarketQuote?, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var obEnabled by remember { mutableStateOf(true) }
+    var fvgEnabled by remember { mutableStateOf(true) }
+    var liquidityEnabled by remember { mutableStateOf(true) }
+    var mssEnabled by remember { mutableStateOf(false) }
+    var obLow by remember { mutableStateOf("") }
+    var obHigh by remember { mutableStateOf("") }
+    var fvgLow by remember { mutableStateOf("") }
+    var fvgHigh by remember { mutableStateOf("") }
+    var liquidityLevel by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Set your levels below. Alerts work while the app is open.") }
+    val tts = remember {
+        TextToSpeech(context) { result ->
+            if (result == TextToSpeech.SUCCESS) { /* initialized by Android */ }
+        }
+    }
+    val tone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85) }
+    val fired = remember { mutableStateMapOf<String, Boolean>() }
+
+    fun announce(message: String) {
+        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 500)
+        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "melyvn-alert")
+        status = message
+    }
+
+    LaunchedEffect(symbol, quote?.mid, obEnabled, fvgEnabled, liquidityEnabled, obLow, obHigh, fvgLow, fvgHigh, liquidityLevel) {
+        val price = quote?.mid ?: return@LaunchedEffect
+        fun inRange(lowText: String, highText: String): Boolean {
+            val low = lowText.toDoubleOrNull() ?: return false
+            val high = highText.toDoubleOrNull() ?: return false
+            return price >= minOf(low, high) && price <= maxOf(low, high)
+        }
+        val obHit = obEnabled && inRange(obLow, obHigh)
+        val fvgHit = fvgEnabled && inRange(fvgLow, fvgHigh)
+        val liq = liquidityLevel.toDoubleOrNull()
+        val liqHit = liquidityEnabled && liq != null && kotlin.math.abs(price - liq) <= (kotlin.math.abs(liq) * 0.00005)
+        val checks = listOf("ob" to obHit, "fvg" to fvgHit, "liq" to liqHit)
+        checks.forEach { (key, hit) ->
+            if (hit && fired[key] != true) {
+                fired[key] = true
+                val label = when (key) { "ob" -> "your marked order block"; "fvg" -> "your marked fair value gap"; else -> "your marked liquidity level" }
+                announce("$symbol has reached $label.")
+            } else if (!hit) fired[key] = false
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { tts.stop(); tts.shutdown(); tone.release() }
+    }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Text("ICT SOUND ALERTS", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Selected market: $symbol", color = Gold, fontSize = 14.sp)
+            Text("Current quote: " + (quote?.mid?.let { String.format(Locale.US, "%.5f", it) } ?: "Waiting for price…"), color = Muted, fontSize = 12.sp)
+            Text(status, color = Green, fontSize = 12.sp)
+        }
+        item {
+            AlertToggle("Order Block touch", obEnabled) { obEnabled = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(obLow, { obLow = it }, label = { Text("OB lower price") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(obHigh, { obHigh = it }, label = { Text("OB upper price") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+        }
+        item {
+            AlertToggle("FVG touch", fvgEnabled) { fvgEnabled = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(fvgLow, { fvgLow = it }, label = { Text("FVG lower price") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(fvgHigh, { fvgHigh = it }, label = { Text("FVG upper price") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+        }
+        item {
+            AlertToggle("Liquidity level touch", liquidityEnabled) { liquidityEnabled = it }
+            OutlinedTextField(liquidityLevel, { liquidityLevel = it }, label = { Text("Liquidity price") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item {
+            AlertToggle("MSS / BOS confirmation", mssEnabled, enabled = false) { mssEnabled = it }
+            Text("Not active yet: true MSS/BOS alerts need reliable candle data. A price touch alone cannot confirm structure.", color = Muted, fontSize = 11.sp)
+        }
+        item {
+            Button(onClick = { announce("$symbol MELYVN Forex Pro sound and voice test.") }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+                Text("Test sound + voice", color = AppBg, fontWeight = FontWeight.Bold)
+            }
+            Text("Alerts currently run while this app is open. OB/FVG use a price range; liquidity uses a small price tolerance. These are level-touch alerts, not trade signals.", color = Muted, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+fun AlertToggle(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (enabled) Color.White else Muted, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
 }
 
 @Composable
