@@ -45,16 +45,16 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Market(val symbol: String, val name: String, val note: String)
-data class MarketQuote(val bid: Double, val ask: Double, val mid: Double, val stale: Boolean)
+data class MarketQuote(val bid: Double, val ask: Double, val mid: Double, val marketState: String)
 
 private suspend fun loadQuote(symbol: String): MarketQuote? = withContext(Dispatchers.IO) {
     try {
-        val connection = URL("https://biquote.io/api/$symbol?allowStale=false").openConnection()
+        val connection = URL("https://biquote.io/api/$symbol").openConnection()
         connection.connectTimeout = 8000
         connection.readTimeout = 8000
         val body = connection.getInputStream().bufferedReader().use { it.readText() }
         val json = JSONObject(body)
-        MarketQuote(json.optDouble("bid"), json.optDouble("ask"), json.optDouble("mid"), json.optBoolean("stale", false))
+        MarketQuote(json.optDouble("bid"), json.optDouble("ask"), json.optDouble("mid"), json.optString("marketState", "open"))
     } catch (_: Exception) { null }
 }
 
@@ -77,10 +77,10 @@ fun ForexApp() {
             val fresh = mutableMapOf<String, MarketQuote>()
             for (market in markets) {
                 val q = loadQuote(market.symbol)
-                if (q != null && q.mid > 0.0 && !q.stale) fresh[market.symbol] = q
+                if (q != null && q.mid > 0.0) fresh[market.symbol] = q
             }
             quotes = fresh
-            feedMessage = if (fresh.isNotEmpty()) "Connected · indicative MT5-sourced quotes" else "Feed unavailable · retrying"
+            feedMessage = when { fresh.isEmpty() -> "Feed unavailable · retrying"; fresh.values.all { it.marketState.equals("closed", true) } -> "Market closed · showing last available prices"; else -> "Connected · indicative MT5-sourced quotes" }
             lastUpdated = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
             delay(15000)
         }
