@@ -280,8 +280,8 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
         },
         update = { webView ->
             // Recreate the embedded chart only when the selected market changes.
-            webView.tag = symbol
-            if (webView.url == null || webView.tag != symbol) {
+            if (webView.tag != symbol) {
+                webView.tag = symbol
                 webView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
             }
         }
