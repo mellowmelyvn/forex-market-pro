@@ -3,7 +3,6 @@ package com.melyvn.forexpro
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,9 +16,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,22 +177,9 @@ fun MarketsScreen(
                 Text(feedMessage, color = if (quotes.isNotEmpty()) Green else Gold, fontSize = 11.sp)
                 if (quote != null) Text("Bid ${quote.bid}  ·  Ask ${quote.ask}", color = Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(15.dp))
-                ChartPlaceholder(Modifier.fillMaxWidth().height(145.dp))
+                TradingViewChart(selectedPair, Modifier.fillMaxWidth().height(360.dp))
                 Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    listOf("5M", "15M", "1H", "4H", "1D").forEach { frame ->
-                        Text(
-                            frame,
-                            color = if (frame == "5M") Gold else Muted,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.background(
-                                if (frame == "5M") Panel2 else Color.Transparent,
-                                RoundedCornerShape(8.dp)
-                            ).clickable { }.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
-                    }
-                }
+                Text("Live TradingView candlestick chart · Change timeframe using the chart toolbar.", color = Muted, fontSize = 10.sp)
             }
         }
         item {
@@ -229,21 +217,75 @@ fun MarketsScreen(
 }
 
 @Composable
-fun ChartPlaceholder(modifier: Modifier = Modifier) {
-    Canvas(modifier.background(Panel2, RoundedCornerShape(12.dp))) {
-        val points = listOf(.72f, .62f, .68f, .48f, .55f, .36f, .44f, .28f, .39f, .22f, .31f, .16f)
-        val path = Path()
-        points.forEachIndexed { index, value ->
-            val x = size.width * index / (points.size - 1)
-            val y = size.height * value
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, Gold, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx()))
-        for (i in 0..5) {
-            val y = size.height * i / 5
-            drawLine(Color(0x22384960), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-        }
+fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
+    val tvSymbol = when (symbol) {
+        "XAUUSD" -> "OANDA:XAUUSD"
+        "EURUSD" -> "OANDA:EURUSD"
+        "GBPUSD" -> "OANDA:GBPUSD"
+        "USDJPY" -> "OANDA:USDJPY"
+        else -> "OANDA:XAUUSD"
     }
+    val html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+          <style>
+            html, body { margin:0; padding:0; width:100%; height:100%; background:#121B29; overflow:hidden; }
+            .tradingview-widget-container { width:100%; height:100%; }
+            .tradingview-widget-container__widget { width:100%; height:calc(100% - 32px); }
+          </style>
+        </head>
+        <body>
+          <div class="tradingview-widget-container">
+            <div class="tradingview-widget-container__widget"></div>
+            <div class="tradingview-widget-copyright">
+              <a href="https://www.tradingview.com/" rel="noopener" target="_blank">Chart by TradingView</a>
+            </div>
+            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+            {
+              "autosize": true,
+              "symbol": "$tvSymbol",
+              "interval": "5",
+              "timezone": "Etc/UTC",
+              "theme": "dark",
+              "style": "1",
+              "locale": "en",
+              "withdateranges": true,
+              "hide_side_toolbar": false,
+              "allow_symbol_change": false,
+              "save_image": false,
+              "calendar": false,
+              "support_host": "https://www.tradingview.com"
+            }
+            </script>
+          </div>
+        </body>
+        </html>
+    """.trimIndent()
+
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.loadWithOverviewMode = true
+                settings.useWideViewPort = true
+                webChromeClient = WebChromeClient()
+                webViewClient = WebViewClient()
+                setBackgroundColor(android.graphics.Color.rgb(18, 27, 41))
+                loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
+            }
+        },
+        update = { webView ->
+            // Recreate the embedded chart only when the selected market changes.
+            webView.tag = symbol
+            if (webView.url == null || webView.tag != symbol) {
+                webView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
+            }
+        }
+    )
 }
 
 @Composable
