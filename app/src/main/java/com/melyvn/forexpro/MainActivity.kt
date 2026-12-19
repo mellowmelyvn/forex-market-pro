@@ -23,6 +23,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.URL
 
 private val AppBg = Color(0xFF090E17)
 private val Panel = Color(0xFF121B29)
@@ -40,17 +45,46 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Market(val symbol: String, val name: String, val note: String)
+data class MarketQuote(val bid: Double, val ask: Double, val mid: Double, val stale: Boolean)
+
+private suspend fun loadQuote(symbol: String): MarketQuote? = withContext(Dispatchers.IO) {
+    try {
+        val connection = URL("https://biquote.io/api/$symbol?allowStale=false").openConnection()
+        connection.connectTimeout = 8000
+        connection.readTimeout = 8000
+        val body = connection.getInputStream().bufferedReader().use { it.readText() }
+        val json = JSONObject(body)
+        MarketQuote(json.optDouble("bid"), json.optDouble("ask"), json.optDouble("mid"), json.optBoolean("stale", false))
+    } catch (_: Exception) { null }
+}
 
 @Composable
 fun ForexApp() {
     var selectedTab by remember { mutableStateOf("Markets") }
     var selectedPair by remember { mutableStateOf("XAUUSD") }
     val markets = listOf(
-        Market("XAUUSD", "Gold / US Dollar", "Price feed not connected"),
-        Market("EURUSD", "Euro / US Dollar", "Price feed not connected"),
-        Market("GBPUSD", "British Pound / US Dollar", "Price feed not connected"),
-        Market("USDJPY", "US Dollar / Japanese Yen", "Price feed not connected")
+        Market("XAUUSD", "Gold / US Dollar", ""),
+        Market("EURUSD", "Euro / US Dollar", ""),
+        Market("GBPUSD", "British Pound / US Dollar", ""),
+        Market("USDJPY", "US Dollar / Japanese Yen", "")
     )
+    var quotes by remember { mutableStateOf<Map<String, MarketQuote>>(emptyMap()) }
+    var feedMessage by remember { mutableStateOf("Connecting to free market feed…") }
+    var lastUpdated by remember { mutableStateOf("—") }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val fresh = mutableMapOf<String, MarketQuote>()
+            for (market in markets) {
+                val q = loadQuote(market.symbol)
+                if (q != null && q.mid > 0.0 && !q.stale) fresh[market.symbol] = q
+            }
+            quotes = fresh
+            feedMessage = if (fresh.isNotEmpty()) "Connected · indicative MT5-sourced quotes" else "Feed unavailable · retrying"
+            lastUpdated = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+            delay(15000)
+        }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(
         background = AppBg, surface = Panel, primary = Gold,
@@ -88,7 +122,7 @@ fun ForexApp() {
         ) { padding ->
             when (selectedTab) {
                 "Markets" -> MarketsScreen(
-                    markets, selectedPair, { selectedPair = it },
+                    markets, selectedPair, { selectedPair = it }, quotes, feedMessage, lastUpdated,
                     Modifier.padding(padding)
                 )
                 "Journal" -> JournalScreen(Modifier.padding(padding))
@@ -103,6 +137,9 @@ fun MarketsScreen(
     markets: List<Market>,
     selectedPair: String,
     onPairSelected: (String) -> Unit,
+    quotes: Map<String, MarketQuote>,
+    feedMessage: String,
+    lastUpdated: String,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -133,7 +170,11 @@ fun MarketsScreen(
                 Text("MARKET OVERVIEW", color = Muted, fontSize = 11.sp, letterSpacing = 1.5.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(selectedPair, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("Live price feed not connected", color = Gold, fontSize = 12.sp)
+                val quote = quotes[selectedPair]
+                Text(if (quote != null) String.format(java.util.Locale.US, "%.5f", quote.mid) else "Price loading…",
+                    color = if (quote != null) Green else Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(feedMessage, color = if (quotes.isNotEmpty()) Green else Gold, fontSize = 11.sp)
+                if (quote != null) Text("Bid ${quote.bid}  ·  Ask ${quote.ask}", color = Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(15.dp))
                 ChartPlaceholder(Modifier.fillMaxWidth().height(145.dp))
                 Spacer(Modifier.height(10.dp))
@@ -172,14 +213,17 @@ fun MarketsScreen(
                     Text(market.symbol, color = Color.White, fontWeight = FontWeight.Bold)
                     Text(market.name, color = Muted, fontSize = 11.sp)
                 }
-                Text("—", color = Muted, fontSize = 18.sp)
+                val quote = quotes[market.symbol]
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(if (quote != null) String.format(java.util.Locale.US, "%.5f", quote.mid) else "—",
+                        color = if (quote != null) Green else Muted, fontWeight = FontWeight.Bold)
+                    Text(if (quote != null) "LIVE" else "NO DATA", color = Muted, fontSize = 9.sp)
+                }
             }
         }
         item {
-            Text(
-                "Prices are not displayed until a genuine market-data provider is connected.",
-                color = Muted, fontSize = 11.sp
-            )
+            Text("Source: biquote · Indicative quotes, not guaranteed to match Exness. Refreshes every 15 seconds. Last check: $lastUpdated",
+                color = Muted, fontSize = 10.sp)
         }
     }
 }
