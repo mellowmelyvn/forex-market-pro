@@ -362,6 +362,14 @@ fun AlertsScreen(symbol: String, quote: MarketQuote?, modifier: Modifier = Modif
             } else if (!hit) fired[key] = false
         }
     }
+    LaunchedEffect(symbol, obEnabled, fvgEnabled, liquidityEnabled, obLow, obHigh, fvgLow, fvgHigh, liquidityLevel) {
+        context.getSharedPreferences("forex_alerts", Context.MODE_PRIVATE).edit()
+            .putString("symbol", symbol)
+            .putBoolean("ob_enabled", obEnabled).putString("ob_low", obLow).putString("ob_high", obHigh)
+            .putBoolean("fvg_enabled", fvgEnabled).putString("fvg_low", fvgLow).putString("fvg_high", fvgHigh)
+            .putBoolean("liquidity_enabled", liquidityEnabled).putString("liquidity_level", liquidityLevel)
+            .apply()
+    }
     DisposableEffect(Unit) {
         onDispose { tts.stop(); tts.shutdown(); tone.release() }
     }
@@ -396,10 +404,10 @@ fun AlertsScreen(symbol: String, quote: MarketQuote?, modifier: Modifier = Modif
             Text("Not active yet: true MSS/BOS alerts need reliable candle data. A price touch alone cannot confirm structure.", color = Muted, fontSize = 11.sp)
         }
         item {
-            Button(onClick = { announce("$symbol MELYVN Forex Pro sound and voice test.") }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
+            Button(onClick = { announce("$symbol Forex Market Pro sound and voice test.") }, colors = ButtonDefaults.buttonColors(containerColor = Gold)) {
                 Text("Test sound + voice", color = AppBg, fontWeight = FontWeight.Bold)
             }
-            Text("Alerts currently run while this app is open. OB/FVG use a price range; liquidity uses a small price tolerance. These are level-touch alerts, not trade signals.", color = Muted, fontSize = 11.sp)
+            Text("Background checks run approximately every 15 minutes when connected; instant checks run while the app is open. OB/FVG use a price range; liquidity uses a small price tolerance. These are level-touch alerts, not trade signals.", color = Muted, fontSize = 11.sp)
         }
     }
 }
