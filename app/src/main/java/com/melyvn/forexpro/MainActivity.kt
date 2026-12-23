@@ -1,12 +1,24 @@
 package com.melyvn.forexpro
 
 import android.os.Bundle
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import android.speech.tts.TextToSpeech
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
 import androidx.activity.ComponentActivity
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +58,11 @@ private val Red = Color(0xFFFF6877)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel("market_alerts", "Market alerts", NotificationManager.IMPORTANCE_HIGH))
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
+        val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+        val work = PeriodicWorkRequestBuilder<PriceAlertWorker>(15, java.util.concurrent.TimeUnit.MINUTES).setConstraints(constraints).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork("forex-price-alert-monitor", ExistingPeriodicWorkPolicy.KEEP, work)
         setContent { ForexApp() }
     }
 }
@@ -165,8 +182,8 @@ fun MarketsScreen(
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("MELYVN", color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp)
-                    Text("FOREX PRO", color = Gold, fontSize = 10.sp, letterSpacing = 2.sp)
+                    Text("FOREX MARKET", color = Color.White, fontWeight = FontWeight.Black, fontSize = 19.sp)
+                    Text("PRO", color = Gold, fontSize = 10.sp, letterSpacing = 2.sp)
                 }
                 Icon(Icons.Default.NotificationsNone, contentDescription = "Notifications", tint = Muted)
             }
@@ -319,7 +336,9 @@ fun AlertsScreen(symbol: String, quote: MarketQuote?, modifier: Modifier = Modif
 
     fun announce(message: String) {
         tone.startTone(ToneGenerator.TONE_PROP_BEEP, 500)
-        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "melyvn-alert")
+        tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "forex-market-alert")
+        val note = NotificationCompat.Builder(context, "market_alerts").setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Forex Market Pro").setContentText(message).setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).build()
+        if (Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) NotificationManagerCompat.from(context).notify(message.hashCode(), note)
         status = message
     }
 
