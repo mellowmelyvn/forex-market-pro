@@ -178,7 +178,7 @@ fun MarketsScreen(
                     Modifier.size(42.dp).background(Gold, RoundedCornerShape(13.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("M", color = AppBg, fontWeight = FontWeight.Black, fontSize = 24.sp)
+                    Text("F", color = AppBg, fontWeight = FontWeight.Black, fontSize = 24.sp)
                 }
                 Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
