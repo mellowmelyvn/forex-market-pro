@@ -257,34 +257,13 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
           <style>
             html, body { margin:0; padding:0; width:100%; height:100%; background:#121B29; overflow:hidden; }
-            .tradingview-widget-container { width:100%; height:100%; }
-            .tradingview-widget-container__widget { width:100%; height:calc(100% - 32px); }
+            #chart { width:100%; height:100%; }
           </style>
         </head>
         <body>
-          <div class="tradingview-widget-container">
-            <div class="tradingview-widget-container__widget"></div>
-            <div class="tradingview-widget-copyright">
-              <a href="https://www.tradingview.com/" rel="noopener" target="_blank">Chart by TradingView</a>
-            </div>
-            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
-            {
-              "autosize": true,
-              "symbol": "$tvSymbol",
-              "interval": "5",
-              "timezone": "Etc/UTC",
-              "theme": "dark",
-              "style": "1",
-              "locale": "en",
-              "withdateranges": true,
-              "hide_side_toolbar": false,
-              "allow_symbol_change": false,
-              "save_image": false,
-              "calendar": false,
-              "support_host": "https://www.tradingview.com"
-            }
-            </script>
-          </div>
+          <iframe id="chart"
+            src="https://s.tradingview.com/widgetembed/?symbol=$tvSymbol&interval=5&theme=dark&style=1&timezone=Etc%2FUTC&locale=en&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=0&save_image=0"
+            frameborder="0" allowfullscreen></iframe>
         </body>
         </html>
     """.trimIndent()
@@ -295,8 +274,12 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.loadsImagesAutomatically = true
+                settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
                 setBackgroundColor(android.graphics.Color.rgb(18, 27, 41))
@@ -304,7 +287,6 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
             }
         },
         update = { webView ->
-            // Recreate the embedded chart only when the selected market changes.
             if (webView.tag != symbol) {
                 webView.tag = symbol
                 webView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
