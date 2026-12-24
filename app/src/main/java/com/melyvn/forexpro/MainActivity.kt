@@ -290,17 +290,28 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
             WebView(context).apply {
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.databaseEnabled = true
                 settings.loadsImagesAutomatically = true
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
+                settings.allowContentAccess = true
+                settings.allowFileAccess = true
                 settings.setSupportZoom(false)
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                 settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                // Use a current mobile Chrome user agent so TradingView serves its supported web widget.
+                settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                 android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
-                webViewClient = WebViewClient()
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView, url: String) {
+                        super.onPageFinished(view, url)
+                        view.evaluateJavascript("document.documentElement.style.background='#121b29';", null)
+                    }
+                }
+                setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                 setBackgroundColor(android.graphics.Color.rgb(18, 27, 41))
                 tag = symbol
                 loadDataWithBaseURL("https://www.tradingview.com/", chartHtml, "text/html", "UTF-8", null)
