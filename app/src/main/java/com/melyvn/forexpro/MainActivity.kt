@@ -250,23 +250,7 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
         "USDJPY" -> "OANDA:USDJPY"
         else -> "OANDA:XAUUSD"
     }
-    val html = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-          <style>
-            html, body { margin:0; padding:0; width:100%; height:100%; background:#121B29; overflow:hidden; }
-            #chart { width:100%; height:100%; }
-          </style>
-        </head>
-        <body>
-          <iframe id="chart"
-            src="https://s.tradingview.com/widgetembed/?symbol=$tvSymbol&interval=5&theme=dark&style=1&timezone=Etc%2FUTC&locale=en&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=0&save_image=0"
-            frameborder="0" allowfullscreen></iframe>
-        </body>
-        </html>
-    """.trimIndent()
+    val chartUrl = "https://www.tradingview.com/widgetembed/?symbol=$tvSymbol&interval=5&theme=dark&style=1&timezone=Etc%2FUTC&locale=en&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=0&save_image=0"
 
     AndroidView(
         modifier = modifier,
@@ -278,18 +262,20 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
                 settings.javaScriptCanOpenWindowsAutomatically = true
                 settings.loadWithOverviewMode = true
                 settings.useWideViewPort = true
-                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                settings.setSupportZoom(false)
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
                 setBackgroundColor(android.graphics.Color.rgb(18, 27, 41))
-                loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
+                loadUrl(chartUrl)
             }
         },
         update = { webView ->
             if (webView.tag != symbol) {
                 webView.tag = symbol
-                webView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
+                webView.loadUrl(chartUrl)
             }
         }
     )
