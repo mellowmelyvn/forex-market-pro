@@ -250,7 +250,39 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
         "USDJPY" -> "OANDA:USDJPY"
         else -> "OANDA:XAUUSD"
     }
-    val chartUrl = "https://www.tradingview.com/widgetembed/?symbol=$tvSymbol&interval=5&theme=dark&style=1&timezone=Etc%2FUTC&locale=en&withdateranges=1&hide_side_toolbar=0&allow_symbol_change=0&save_image=0"
+    val chartHtml = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+          <style>
+            html, body { margin:0; padding:0; width:100%; height:100%; background:#121b29; overflow:hidden; }
+            .tradingview-widget-container { width:100%; height:100%; }
+            .tradingview-widget-container__widget { width:100%; height:calc(100% - 32px); }
+          </style>
+        </head>
+        <body>
+          <div class="tradingview-widget-container">
+            <div class="tradingview-widget-container__widget"></div>
+            <div class="tradingview-widget-copyright"></div>
+            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
+            {
+              "autosize": true,
+              "symbol": "$tvSymbol",
+              "interval": "5",
+              "timezone": "Etc/UTC",
+              "theme": "dark",
+              "style": "1",
+              "locale": "en",
+              "allow_symbol_change": false,
+              "calendar": false,
+              "support_host": "https://www.tradingview.com"
+            }
+            </script>
+          </div>
+        </body>
+        </html>
+    """.trimIndent()
 
     AndroidView(
         modifier = modifier,
@@ -264,18 +296,20 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
                 settings.useWideViewPort = true
                 settings.setSupportZoom(false)
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
                 android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
                 webViewClient = WebViewClient()
                 setBackgroundColor(android.graphics.Color.rgb(18, 27, 41))
-                loadUrl(chartUrl)
+                tag = symbol
+                loadDataWithBaseURL("https://www.tradingview.com/", chartHtml, "text/html", "UTF-8", null)
             }
         },
         update = { webView ->
             if (webView.tag != symbol) {
                 webView.tag = symbol
-                webView.loadUrl(chartUrl)
+                loadDataWithBaseURL("https://www.tradingview.com/", chartHtml, "text/html", "UTF-8", null)
             }
         }
     )
