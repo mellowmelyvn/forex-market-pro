@@ -320,7 +320,7 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
         update = { webView ->
             if (webView.tag != symbol) {
                 webView.tag = symbol
-                loadDataWithBaseURL("https://www.tradingview.com/", chartHtml, "text/html", "UTF-8", null)
+                webView.loadDataWithBaseURL("https://www.tradingview.com/", chartHtml, "text/html", "UTF-8", null)
             }
         }
     )
