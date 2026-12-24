@@ -244,42 +244,26 @@ fun MarketsScreen(
 @Composable
 fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
     val tvSymbol = when (symbol) {
-        "XAUUSD" -> "OANDA:XAUUSD"
-        "EURUSD" -> "OANDA:EURUSD"
-        "GBPUSD" -> "OANDA:GBPUSD"
-        "USDJPY" -> "OANDA:USDJPY"
-        else -> "OANDA:XAUUSD"
+        "XAUUSD" -> "OANDA%3AXAUUSD"
+        "EURUSD" -> "OANDA%3AEURUSD"
+        "GBPUSD" -> "OANDA%3AGBPUSD"
+        "USDJPY" -> "OANDA%3AUSDJPY"
+        else -> "OANDA%3AXAUUSD"
     }
+    val chartUrl = "https://www.tradingview.com/widgetembed/?symbol=$tvSymbol&interval=5&timezone=Etc%2FUTC&theme=dark&style=1&locale=en&toolbarbg=121b29&enable_publishing=false&hide_top_toolbar=false&hide_legend=false&save_image=false&calendar=false&hide_volume=false"
     val chartHtml = """
-        <!DOCTYPE html>
+        <!doctype html>
         <html>
         <head>
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
           <style>
             html, body { margin:0; padding:0; width:100%; height:100%; background:#121b29; overflow:hidden; }
-            .tradingview-widget-container { width:100%; height:100%; }
-            .tradingview-widget-container__widget { width:100%; height:calc(100% - 32px); }
+            iframe { display:block; width:100%; height:100%; border:0; }
           </style>
         </head>
         <body>
-          <div class="tradingview-widget-container">
-            <div class="tradingview-widget-container__widget"></div>
-            <div class="tradingview-widget-copyright"></div>
-            <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
-            {
-              "autosize": true,
-              "symbol": "$tvSymbol",
-              "interval": "5",
-              "timezone": "Etc/UTC",
-              "theme": "dark",
-              "style": "1",
-              "locale": "en",
-              "allow_symbol_change": false,
-              "calendar": false,
-              "support_host": "https://www.tradingview.com"
-            }
-            </script>
-          </div>
+          <iframe title="TradingView chart" src="$chartUrl"
+            allow="clipboard-write; fullscreen" loading="eager"></iframe>
         </body>
         </html>
     """.trimIndent()
@@ -300,15 +284,20 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
                 settings.setSupportZoom(false)
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                 settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                // Use a current mobile Chrome user agent so TradingView serves its supported web widget.
                 settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                 android.webkit.CookieManager.getInstance().setAcceptCookie(true)
                 android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                 webChromeClient = WebChromeClient()
                 webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView, url: String) {
-                        super.onPageFinished(view, url)
-                        view.evaluateJavascript("document.documentElement.style.background='#121b29';", null)
+                    override fun onReceivedError(view: WebView, request: android.webkit.WebResourceRequest, error: android.webkit.WebResourceError) {
+                        super.onReceivedError(view, request, error)
+                        if (request.isForMainFrame) {
+                            view.loadDataWithBaseURL(
+                                "https://www.tradingview.com/",
+                                "<html><body style='background:#121b29;color:#ffffff;font:16px sans-serif;padding:20px'>Chart could not connect. Check your internet connection and tap the market again.</body></html>",
+                                "text/html", "UTF-8", null
+                            )
+                        }
                     }
                 }
                 setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
@@ -325,7 +314,6 @@ fun TradingViewChart(symbol: String, modifier: Modifier = Modifier) {
         }
     )
 }
-
 
 @Composable
 fun AlertsScreen(symbol: String, quote: MarketQuote?, modifier: Modifier = Modifier) {
